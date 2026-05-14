@@ -19,6 +19,8 @@ class WebSocketManager:
         self.ws_app = None
         self.ws_thread = None
         self.connected = False
+        self.handshake_acknowledged = False
+        self.last_sent_action = None
 
     def connect(self, ws_url: str) -> None:
         if self.connected:
@@ -73,6 +75,7 @@ class WebSocketManager:
             raw_payload = json.dumps(payload)
             self.ws_app.send(raw_payload)
             self.logger.log(f"Sent WebSocket message: {raw_payload}")
+            self.last_sent_action = payload.get("action")
         except Exception as exc:
             self.logger.log(f"WebSocket send error: {exc}")
 
@@ -88,8 +91,14 @@ class WebSocketManager:
         handshake_cmd = next((cmd for cmd in DEFAULT_COMMANDS if cmd["name"] == "Handshake"), None)
         if handshake_cmd:
             self.send_json(handshake_cmd["payload"])
+            self.handshake_acknowledged = False
 
     def _on_message(self, _ws, message: str) -> None:
+        if self.last_sent_action == "handshake":
+            self.handshake_acknowledged = True
+            self.logger.log(f"Handshake response received: {message}")
+            self.last_sent_action = None
+
         if self.on_message:
             self.on_message(message)
         else:

@@ -176,3 +176,111 @@ def test_full_handshake_flow_logs_response():
 
     manager._on_message(None, '{"status":"ok","message":"handshake accepted"}')
     assert received == ['{"status":"ok","message":"handshake accepted"}']
+
+
+def test_initial_state():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    assert manager.handshake_acknowledged is False
+    assert manager.last_sent_action is None
+
+
+def test_send_json_sets_last_sent_action():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.connected = True
+    manager.ws_app = DummyWSApp()
+
+    manager.send_json({"action": "ping"})
+    assert manager.last_sent_action == "ping"
+
+    manager.send_json({"action": "handshake", "clientCapabilities": ["websocket"], "sessionMetadata": {}, "authenticationContext": {}})
+    assert manager.last_sent_action == "handshake"
+
+
+def test_on_open_resets_handshake_acknowledged():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.handshake_acknowledged = True  # Simulate previous state
+    manager.ws_app = DummyWSApp()
+
+    manager._on_open(None)
+    assert manager.handshake_acknowledged is False
+
+
+def test_on_message_updates_state_for_handshake():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.last_sent_action = "handshake"
+
+    manager._on_message(None, '{"status":"ok"}')
+    assert manager.handshake_acknowledged is True
+    assert manager.last_sent_action is None
+    assert any("Handshake response received: {\"status\":\"ok\"}" in msg for msg in logger.messages)
+
+
+def test_on_message_does_not_update_state_for_non_handshake():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.last_sent_action = "ping"
+    manager.handshake_acknowledged = False
+
+    manager._on_message(None, '{"status":"ok"}')
+    assert manager.handshake_acknowledged is False
+    assert manager.last_sent_action == "ping"  # Not reset
+    assert not any("Handshake response received" in msg for msg in logger.messages)
+
+
+def test_on_message_calls_on_message_callback():
+    received = []
+    def on_message(message: str) -> None:
+        received.append(message)
+
+    logger = DummyLogger()
+    manager = WebSocketManager(logger, on_message=on_message)
+    manager.last_sent_action = "ping"
+
+    manager._on_message(None, '{"status":"ok"}')
+    assert received == ['{"status":"ok"}']
+
+
+def test_on_message_logs_when_no_callback():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.last_sent_action = "ping"
+
+    manager._on_message(None, '{"status":"ok"}')
+    assert any("WebSocket received: {\"status\":\"ok\"}" in msg for msg in logger.messages)
+
+
+def test_multiple_sends_updates_last_sent_action():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.connected = True
+    manager.ws_app = DummyWSApp()
+
+    manager.send_json({"action": "ping"})
+    assert manager.last_sent_action == "ping"
+
+    manager.send_json({"action": "status"})
+    assert manager.last_sent_action == "status"
+
+
+def test_full_handshake_flow_with_state():
+    logger = DummyLogger()
+    manager = WebSocketManager(logger)
+    manager.ws_app = DummyWSApp()
+
+    # Initial state
+    assert manager.handshake_acknowledged is False
+    assert manager.last_sent_action is None
+
+    # On open
+    manager._on_open(None)
+    assert manager.handshake_acknowledged is False
+    assert manager.last_sent_action == "handshake"
+
+    # Receive handshake response
+    manager._on_message(None, '{"status":"ok"}')
+    assert manager.handshake_acknowledged is True
+    assert manager.last_sent_action is None
