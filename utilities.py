@@ -1,4 +1,5 @@
 from datetime import datetime
+from config import config
 
 
 DEFAULT_COMMANDS = [
@@ -29,6 +30,20 @@ DEFAULT_COMMANDS = [
         "payload": {
             "action": "echo",
             "message": "hello from tkinter client",
+        },
+    },
+    {
+        "name": "Handshake",
+        "payload": {
+            "action": "handshake",
+            "clientCapabilities": ["websocket", "json"],
+            "sessionMetadata": {
+                "clientId": config["clientId"],
+                "version": config["version"]
+            },
+            "authenticationContext": {
+                "token": config["token"]
+            }
         },
     },
     {

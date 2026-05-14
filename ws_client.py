@@ -3,6 +3,7 @@ import threading
 from typing import Callable, Optional
 
 from websocket import WebSocketApp
+from utilities import DEFAULT_COMMANDS
 
 
 class WebSocketManager:
@@ -62,6 +63,12 @@ class WebSocketManager:
             self.logger.log("Cannot send via WebSocket: not connected.")
             return
 
+        # Validate handshake message
+        if payload.get("action") == "handshake":
+            if not self._validate_handshake(payload):
+                self.logger.log("Handshake validation failed. Not sending.")
+                return
+
         try:
             raw_payload = json.dumps(payload)
             self.ws_app.send(raw_payload)
@@ -77,6 +84,10 @@ class WebSocketManager:
     def _on_open(self, _ws) -> None:
         self._set_connected(True)
         self.logger.log("WebSocket connected.")
+        # Send handshake after connection
+        handshake_cmd = next((cmd for cmd in DEFAULT_COMMANDS if cmd["name"] == "Handshake"), None)
+        if handshake_cmd:
+            self.send_json(handshake_cmd["payload"])
 
     def _on_message(self, _ws, message: str) -> None:
         if self.on_message:
@@ -87,6 +98,19 @@ class WebSocketManager:
     def _on_error(self, _ws, error) -> None:
         self.logger.log(f"WebSocket error: {error}")
 
-    def _on_close(self, _ws, close_status_code, close_msg) -> None:
-        self._set_connected(False)
-        self.logger.log(f"WebSocket closed. code={close_status_code}, message={close_msg}")
+    def _validate_handshake(self, payload: dict) -> bool:
+        required_keys = ["action", "clientCapabilities", "sessionMetadata", "authenticationContext"]
+        for key in required_keys:
+            if key not in payload:
+                self.logger.log(f"Handshake missing required field: {key}")
+                return False
+        if not isinstance(payload["clientCapabilities"], list):
+            self.logger.log("Handshake clientCapabilities must be a list")
+            return False
+        if not isinstance(payload["sessionMetadata"], dict):
+            self.logger.log("Handshake sessionMetadata must be a dict")
+            return False
+        if not isinstance(payload["authenticationContext"], dict):
+            self.logger.log("Handshake authenticationContext must be a dict")
+            return False
+        return True
