@@ -29,6 +29,20 @@
     }
   },
   {
+    "name": "Handshake",
+    "payload": {
+      "action": "handshake",
+      "clientCapabilities": ["websocket", "json"],
+      "sessionMetadata": {
+        "clientId": "demo-client",
+        "version": "1.0"
+      },
+      "authenticationContext": {
+        "token": "demo-token"
+      }
+    }
+  },
+  {
     "name": "HTTP POST sample",
     "payload": {
       "method": "POST",
